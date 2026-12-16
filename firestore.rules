@@ -1,0 +1,766 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── Primitives ──────────────────────────────────────────────────────────
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidReferralCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 16 && code.matches('^[A-Z0-9]{6,16}$');
+    }
+
+    function utcDayString(ts) {
+      return string(ts.year())
+        + '-'
+        + (ts.month() < 10 ? '0' : '') + string(ts.month())
+        + '-'
+        + (ts.day() < 10 ? '0' : '') + string(ts.day());
+    }
+
+    function isCurrentUtcDay(day) {
+      return day is string
+        && day.size() == 10
+        && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && (day == utcDayString(request.time) || day == utcDayString(request.time - duration.value(1, 'h')));
+    }
+
+    function isValidModel(model) {
+      return model in ['jarvis-1.1-flash', 'huglies-1.1-nano', 'huglies-1.6-elite', 'huglies-1.9-max'];
+    }
+
+    function isValidMode(mode) {
+      return mode in ['build', 'task', 'chat', 'ask', 'plan'];
+    }
+
+    // ── Validation Blueprints ───────────────────────────────────────────────
+    function isValidUserProfile(data) {
+      return data.uid is string
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 256
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.photoUrl is string
+        && data.photoUrl.size() <= 512
+        && data.role == 'builder'
+        && data.workspaceHandle is string
+        && data.workspaceHandle.size() >= 1
+        && data.workspaceHandle.size() <= 64
+        && data.workspaceHandle.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidModel(data.defaultModel)
+        && data.onboardingComplete is bool
+        && data.cloudBackupEnabled is bool
+        && data.lastBackupLabel is string
+        && data.lastBackupLabel.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCreditWallet(data) {
+      return data.id == 'credits'
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.dailyLimit is int
+        && data.dailyLimit == 20
+        && data.dailyRemaining is int
+        && data.dailyRemaining >= 0
+        && data.dailyRemaining <= 20
+        && data.bonusCredits is int
+        && data.bonusCredits >= 0
+        && data.bonusCredits <= 100000
+        && data.totalSpent is int
+        && data.totalSpent >= 0
+        && data.totalSpent <= 1000000
+        && data.lastResetDay is string
+        && data.lastResetDay.size() == 10
+        && data.lastResetDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isValidReferralCode(data.referralCode)
+        && data.referredByCode is string
+        && data.referredByCode.size() <= 16
+        && (data.referredByCode == '' || isValidReferralCode(data.referredByCode))
+        && data.lastClaimedReferralId is string
+        && data.lastClaimedReferralId.size() <= 128
+        && (data.lastClaimedReferralId == '' || isValidId(data.lastClaimedReferralId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReferralCodeLookup(data, code) {
+      return isValidReferralCode(code)
+        && data.code == code
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.ownerName is string
+        && data.ownerName.size() >= 1
+        && data.ownerName.size() <= 100
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReferralRecord(data, friendUid) {
+      return isValidId(friendUid)
+        && data.id == friendUid
+        && data.friendUid == friendUid
+        && data.friendName is string
+        && data.friendName.size() >= 1
+        && data.friendName.size() <= 100
+        && isValidId(data.referrerId)
+        && data.referrerId != friendUid
+        && isValidReferralCode(data.referralCode)
+        && data.friendCreditsSpent is int
+        && data.friendCreditsSpent >= 0
+        && data.friendCreditsSpent <= 20
+        && data.requiredCredits is int
+        && data.requiredCredits == 20
+        && data.rewardAmount is int
+        && data.rewardAmount == 15
+        && data.status in ['pending', 'qualified', 'claimed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, projectId) {
+      return data.id is string
+        && data.id == projectId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && data.description is string
+        && data.description.size() <= 500
+        && isValidMode(data.activeMode)
+        && isValidModel(data.selectedModel)
+        && data.entryFile is string
+        && data.entryFile.size() >= 1
+        && data.entryFile.size() <= 128
+        && data.files is map
+        && data.files.size() <= 30
+        && data.requiredSecrets is list
+        && data.requiredSecrets.size() <= 20
+        && (data.requiredSecrets.size() == 0 || data.requiredSecrets[0] is string)
+        && data.planMarkdown is string
+        && data.planMarkdown.size() <= 32000
+        && data.status in ['draft', 'active', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectMessage(data, messageId, projectId) {
+      return data.id is string
+        && data.id == messageId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.projectId is string
+        && data.projectId == projectId
+        && data.role in ['user', 'assistant']
+        && isValidMode(data.mode)
+        && data.modelId is string
+        && data.modelId.size() <= 64
+        && data.modelAuthor is string
+        && data.modelAuthor.size() <= 64
+        && data.content is string
+        && data.content.size() >= 1
+        && data.content.size() <= 64000
+        && data.summary is string
+        && data.summary.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProjectTask(data, taskId, projectId) {
+      return data.id is string
+        && data.id == taskId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.projectId is string
+        && data.projectId == projectId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.details is string
+        && data.details.size() <= 2000
+        && data.status in ['pending', 'in_progress', 'completed']
+        && data.priority in ['low', 'medium', 'high']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppCollection(data, collectionId, projectId) {
+      return data.id is string
+        && data.id == collectionId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.projectId is string
+        && data.projectId == projectId
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.name.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.description is string
+        && data.description.size() <= 300
+        && data.fieldNames is list
+        && data.fieldNames.size() <= 25
+        && (data.fieldNames.size() == 0 || data.fieldNames[0] is string)
+        && data.fieldTypes is map
+        && data.fieldTypes.size() <= 25
+        && data.configuredByAi is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppRecord(data, recordId, projectId, collectionId) {
+      return data.id is string
+        && data.id == recordId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.projectId is string
+        && data.projectId == projectId
+        && data.collectionId is string
+        && data.collectionId == collectionId
+        && data.payload is map
+        && data.payload.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSecretEntry(data, secretId) {
+      return data.id is string
+        && data.id == secretId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.keyName is string
+        && data.keyName.size() >= 1
+        && data.keyName.size() <= 80
+        && data.keyName.matches('^[A-Z0-9_]+$')
+        && data.provider is string
+        && data.provider.size() >= 1
+        && data.provider.size() <= 64
+        && data.category in ['payments', 'ai', 'database', 'email', 'auth', 'webhook', 'custom']
+        && data.encryptedValue is string
+        && data.encryptedValue.size() <= 4096
+        && data.maskedPreview is string
+        && data.maskedPreview.size() <= 32
+        && data.configuredByAi is bool
+        && data.hasValue is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudBackup(data, backupId) {
+      return data.id is string
+        && data.id == backupId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.label is string
+        && data.label.size() >= 1
+        && data.label.size() <= 120
+        && data.projectCount is int
+        && data.projectCount >= 0
+        && data.projectCount <= 500
+        && data.secretCount is int
+        && data.secretCount >= 0
+        && data.secretCount <= 500
+        && data.collectionCount is int
+        && data.collectionCount >= 0
+        && data.collectionCount <= 500
+        && data.checksum is string
+        && data.checksum.size() >= 4
+        && data.checksum.size() <= 128
+        && data.snapshot is map
+        && data.snapshot.size() <= 10
+        && data.createdAt is timestamp;
+    }
+
+    // ── Referral Code Lookup (get-only, never listable) ─────────────────────
+    match /referralCodes/{code} {
+      allow get: if isSignedIn() && isValidReferralCode(code);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidReferralCodeLookup(incoming(), code)
+        && incoming().keys().hasAll(['code', 'ownerId', 'ownerName', 'createdAt'])
+        && incoming().keys().hasOnly(['code', 'ownerId', 'ownerName', 'createdAt'])
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ── Referral Ledger (one referral record per referred friendUid) ─────────
+    match /referrals/{friendUid} {
+      allow get: if isSignedIn()
+        && isValidId(friendUid)
+        && (request.auth.uid == friendUid || (resource != null && resource.data.referrerId == request.auth.uid));
+
+      allow list: if isSignedIn() && resource.data.referrerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(friendUid)
+        && request.auth.uid == friendUid
+        && isValidReferralRecord(incoming(), friendUid)
+        && incoming().keys().hasAll([
+          'id', 'friendUid', 'friendName', 'referrerId', 'referralCode',
+          'friendCreditsSpent', 'requiredCredits', 'rewardAmount', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'id', 'friendUid', 'friendName', 'referrerId', 'referralCode',
+          'friendCreditsSpent', 'requiredCredits', 'rewardAmount', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && incoming().status == 'pending'
+        && incoming().friendCreditsSpent == 0
+        && exists(/databases/$(database)/documents/referralCodes/$(incoming().referralCode))
+        && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.ownerId == incoming().referrerId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(friendUid)
+        && isValidReferralRecord(incoming(), friendUid)
+        && incoming().id == existing().id
+        && incoming().friendUid == existing().friendUid
+        && incoming().friendName == existing().friendName
+        && incoming().referrerId == existing().referrerId
+        && incoming().referralCode == existing().referralCode
+        && incoming().requiredCredits == existing().requiredCredits
+        && incoming().rewardAmount == existing().rewardAmount
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Friend spends credits (1+ based on model rate & 20s duration) up to 20 -> qualified
+          (
+            request.auth.uid == friendUid
+            && existing().status == 'pending'
+            && incoming().friendCreditsSpent > existing().friendCreditsSpent
+            && incoming().friendCreditsSpent <= 20
+            && incoming().diff(existing()).affectedKeys().hasOnly(['friendCreditsSpent', 'status', 'updatedAt'])
+            && (
+              (
+                incoming().friendCreditsSpent < 20
+                && incoming().status == 'pending'
+                && (incoming().friendCreditsSpent - existing().friendCreditsSpent)
+                  == (getAfter(/databases/$(database)/documents/users/$(friendUid)/wallet/credits).data.totalSpent
+                      - get(/databases/$(database)/documents/users/$(friendUid)/wallet/credits).data.totalSpent)
+              )
+              || (
+                incoming().friendCreditsSpent == 20
+                && incoming().status == 'qualified'
+                && (getAfter(/databases/$(database)/documents/users/$(friendUid)/wallet/credits).data.totalSpent
+                    - get(/databases/$(database)/documents/users/$(friendUid)/wallet/credits).data.totalSpent)
+                  >= (20 - existing().friendCreditsSpent)
+              )
+            )
+          )
+          // Action 2: Referrer atomically claims +15 bonus credits into wallet/credits
+          || (
+            request.auth.uid == existing().referrerId
+            && existing().status == 'qualified'
+            && incoming().status == 'claimed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && getAfter(/databases/$(database)/documents/users/$(existing().referrerId)/wallet/credits).data.bonusCredits
+              == get(/databases/$(database)/documents/users/$(existing().referrerId)/wallet/credits).data.bonusCredits + 15
+            && getAfter(/databases/$(database)/documents/users/$(existing().referrerId)/wallet/credits).data.lastClaimedReferralId
+              == friendUid
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ── Users (PII Strictly Owner-Only) ─────────────────────────────────────
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().keys().hasAll([
+          'uid', 'email', 'displayName', 'photoUrl', 'role', 'workspaceHandle',
+          'defaultModel', 'onboardingComplete', 'cloudBackupEnabled', 'lastBackupLabel',
+          'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoUrl', 'role', 'workspaceHandle',
+          'defaultModel', 'onboardingComplete', 'cloudBackupEnabled', 'lastBackupLabel',
+          'createdAt', 'updatedAt'
+        ])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'workspaceHandle', 'defaultModel', 'onboardingComplete', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['cloudBackupEnabled', 'lastBackupLabel', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['photoUrl', 'displayName', 'updatedAt'])
+        );
+
+      allow delete: if false;
+
+      // ── Credit Wallet (20 Daily Credits + Referral Bonus Balance) ─────────
+      match /wallet/{walletId} {
+        allow get: if isValidId(userId) && walletId == 'credits' && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && walletId == 'credits'
+          && isOwner(userId)
+          && isValidCreditWallet(incoming())
+          && incoming().keys().hasAll([
+            'id', 'ownerId', 'dailyLimit', 'dailyRemaining', 'bonusCredits', 'totalSpent',
+            'lastResetDay', 'referralCode', 'referredByCode', 'lastClaimedReferralId',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'id', 'ownerId', 'dailyLimit', 'dailyRemaining', 'bonusCredits', 'totalSpent',
+            'lastResetDay', 'referralCode', 'referredByCode', 'lastClaimedReferralId',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().dailyRemaining == 20
+          && incoming().bonusCredits == 0
+          && incoming().totalSpent == 0
+          && incoming().lastClaimedReferralId == ''
+          && isCurrentUtcDay(incoming().lastResetDay)
+          && (
+            incoming().referredByCode == ''
+            || (
+              incoming().referredByCode != incoming().referralCode
+              && exists(/databases/$(database)/documents/referralCodes/$(incoming().referredByCode))
+            )
+          )
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && walletId == 'credits'
+          && isOwner(userId)
+          && isValidCreditWallet(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().dailyLimit == existing().dailyLimit
+          && incoming().referralCode == existing().referralCode
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action 1: Automatic daily reset to 20 credits when UTC calendar day advances
+            (
+              incoming().lastResetDay > existing().lastResetDay
+              && isCurrentUtcDay(incoming().lastResetDay)
+              && incoming().dailyRemaining == 20
+              && incoming().bonusCredits == existing().bonusCredits
+              && incoming().totalSpent == existing().totalSpent
+              && incoming().diff(existing()).affectedKeys().hasOnly(['dailyRemaining', 'lastResetDay', 'updatedAt'])
+            )
+            // Action 2: Spend 1+ credits based on model rate & 20s duration (dailyRemaining first, else bonusCredits)
+            || (
+              incoming().totalSpent > existing().totalSpent
+              && (incoming().totalSpent - existing().totalSpent) <= 200
+              && incoming().dailyRemaining <= existing().dailyRemaining
+              && incoming().bonusCredits <= existing().bonusCredits
+              && (incoming().dailyRemaining == 0 || incoming().bonusCredits == existing().bonusCredits)
+              && (incoming().totalSpent - existing().totalSpent)
+                == ((existing().dailyRemaining - incoming().dailyRemaining) + (existing().bonusCredits - incoming().bonusCredits))
+              && incoming().diff(existing()).affectedKeys().hasOnly(['dailyRemaining', 'bonusCredits', 'totalSpent', 'updatedAt'])
+            )
+            // Action 3: Atomically claim +15 bonus credits from a qualified referral
+            || (
+              incoming().bonusCredits == existing().bonusCredits + 15
+              && isValidId(incoming().lastClaimedReferralId)
+              && get(/databases/$(database)/documents/referrals/$(incoming().lastClaimedReferralId)).data.referrerId == userId
+              && get(/databases/$(database)/documents/referrals/$(incoming().lastClaimedReferralId)).data.status == 'qualified'
+              && getAfter(/databases/$(database)/documents/referrals/$(incoming().lastClaimedReferralId)).data.status == 'claimed'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['bonusCredits', 'lastClaimedReferralId', 'updatedAt'])
+            )
+            // Action 4: Apply a friend's referral code before spending any credits
+            || (
+              existing().referredByCode == ''
+              && existing().totalSpent == 0
+              && incoming().referredByCode != ''
+              && incoming().referredByCode != existing().referralCode
+              && exists(/databases/$(database)/documents/referralCodes/$(incoming().referredByCode))
+              && incoming().diff(existing()).affectedKeys().hasOnly(['referredByCode', 'updatedAt'])
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      // ── Projects ────────────────────────────────────────────────────────
+      match /projects/{projectId} {
+        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(projectId)
+          && isOwner(userId)
+          && isValidProject(incoming(), projectId)
+          && incoming().keys().hasAll([
+            'id', 'ownerId', 'name', 'description', 'activeMode', 'selectedModel',
+            'entryFile', 'files', 'requiredSecrets', 'planMarkdown', 'status',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'id', 'ownerId', 'name', 'description', 'activeMode', 'selectedModel',
+            'entryFile', 'files', 'requiredSecrets', 'planMarkdown', 'status',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && isValidId(projectId)
+          && isOwner(userId)
+          && isValidProject(incoming(), projectId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['activeMode', 'selectedModel', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['files', 'entryFile', 'requiredSecrets', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['planMarkdown', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['files', 'entryFile', 'requiredSecrets', 'planMarkdown', 'activeMode', 'selectedModel', 'updatedAt'])
+          );
+
+        allow delete: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+
+        // ── Project Messages ──────────────────────────────────────────────
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(projectId) && isValidId(messageId) && isOwner(userId);
+          allow list: if isValidId(userId) && isValidId(projectId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+
+          allow create: if isValidId(userId)
+            && isValidId(projectId)
+            && isValidId(messageId)
+            && isOwner(userId)
+            && isValidProjectMessage(incoming(), messageId, projectId)
+            && incoming().keys().hasAll([
+              'id', 'ownerId', 'projectId', 'role', 'mode', 'modelId', 'modelAuthor',
+              'content', 'summary', 'createdAt'
+            ])
+            && incoming().keys().hasOnly([
+              'id', 'ownerId', 'projectId', 'role', 'mode', 'modelId', 'modelAuthor',
+              'content', 'summary', 'createdAt'
+            ])
+            && incoming().createdAt == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/projects/$(projectId));
+
+          allow update: if false;
+          allow delete: if isValidId(userId) && isValidId(projectId) && isValidId(messageId) && isOwner(userId);
+        }
+
+        // ── Project Tasks (Task Mode) ─────────────────────────────────────
+        match /tasks/{taskId} {
+          allow get: if isValidId(userId) && isValidId(projectId) && isValidId(taskId) && isOwner(userId);
+          allow list: if isValidId(userId) && isValidId(projectId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+
+          allow create: if isValidId(userId)
+            && isValidId(projectId)
+            && isValidId(taskId)
+            && isOwner(userId)
+            && isValidProjectTask(incoming(), taskId, projectId)
+            && incoming().keys().hasAll([
+              'id', 'ownerId', 'projectId', 'title', 'details', 'status', 'priority',
+              'createdAt', 'updatedAt'
+            ])
+            && incoming().keys().hasOnly([
+              'id', 'ownerId', 'projectId', 'title', 'details', 'status', 'priority',
+              'createdAt', 'updatedAt'
+            ])
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/projects/$(projectId));
+
+          allow update: if isValidId(userId)
+            && isValidId(projectId)
+            && isValidId(taskId)
+            && isOwner(userId)
+            && isValidProjectTask(incoming(), taskId, projectId)
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && (
+              (existing().status != 'completed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+              || (existing().status != 'completed' && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'details', 'priority', 'updatedAt']))
+              || (existing().status == 'completed' && incoming().status == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            );
+
+          allow delete: if isValidId(userId) && isValidId(projectId) && isValidId(taskId) && isOwner(userId);
+        }
+
+        // ── Real Data Collections for Huglies Built Apps ──────────────────
+        match /appCollections/{collectionId} {
+          allow get: if isValidId(userId) && isValidId(projectId) && isValidId(collectionId) && isOwner(userId);
+          allow list: if isValidId(userId) && isValidId(projectId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+
+          allow create: if isValidId(userId)
+            && isValidId(projectId)
+            && isValidId(collectionId)
+            && isOwner(userId)
+            && isValidAppCollection(incoming(), collectionId, projectId)
+            && incoming().keys().hasAll([
+              'id', 'ownerId', 'projectId', 'name', 'description', 'fieldNames',
+              'fieldTypes', 'configuredByAi', 'createdAt', 'updatedAt'
+            ])
+            && incoming().keys().hasOnly([
+              'id', 'ownerId', 'projectId', 'name', 'description', 'fieldNames',
+              'fieldTypes', 'configuredByAi', 'createdAt', 'updatedAt'
+            ])
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/projects/$(projectId));
+
+          allow update: if isValidId(userId)
+            && isValidId(projectId)
+            && isValidId(collectionId)
+            && isOwner(userId)
+            && isValidAppCollection(incoming(), collectionId, projectId)
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['description', 'fieldNames', 'fieldTypes', 'updatedAt']);
+
+          allow delete: if isValidId(userId) && isValidId(projectId) && isValidId(collectionId) && isOwner(userId);
+
+          // ── Real Data Records ───────────────────────────────────────────
+          match /records/{recordId} {
+            allow get: if isValidId(userId) && isValidId(projectId) && isValidId(collectionId) && isValidId(recordId) && isOwner(userId);
+            allow list: if isValidId(userId) && isValidId(projectId) && isValidId(collectionId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+
+            allow create: if isValidId(userId)
+              && isValidId(projectId)
+              && isValidId(collectionId)
+              && isValidId(recordId)
+              && isOwner(userId)
+              && isValidAppRecord(incoming(), recordId, projectId, collectionId)
+              && incoming().keys().hasAll([
+                'id', 'ownerId', 'projectId', 'collectionId', 'payload', 'createdAt', 'updatedAt'
+              ])
+              && incoming().keys().hasOnly([
+                'id', 'ownerId', 'projectId', 'collectionId', 'payload', 'createdAt', 'updatedAt'
+              ])
+              && incoming().createdAt == request.time
+              && incoming().updatedAt == request.time
+              && exists(/databases/$(database)/documents/users/$(userId)/projects/$(projectId)/appCollections/$(collectionId));
+
+            allow update: if isValidId(userId)
+              && isValidId(projectId)
+              && isValidId(collectionId)
+              && isValidId(recordId)
+              && isOwner(userId)
+              && isValidAppRecord(incoming(), recordId, projectId, collectionId)
+              && incoming().id == existing().id
+              && incoming().ownerId == existing().ownerId
+              && incoming().projectId == existing().projectId
+              && incoming().collectionId == existing().collectionId
+              && incoming().createdAt == existing().createdAt
+              && incoming().updatedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt']);
+
+            allow delete: if isValidId(userId) && isValidId(projectId) && isValidId(collectionId) && isValidId(recordId) && isOwner(userId);
+          }
+        }
+      }
+
+      // ── Secrets Storage ─────────────────────────────────────────────────
+      match /secrets/{secretId} {
+        allow get: if isValidId(userId) && isValidId(secretId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(secretId)
+          && isOwner(userId)
+          && isValidSecretEntry(incoming(), secretId)
+          && incoming().keys().hasAll([
+            'id', 'ownerId', 'keyName', 'provider', 'category', 'encryptedValue',
+            'maskedPreview', 'configuredByAi', 'hasValue', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'id', 'ownerId', 'keyName', 'provider', 'category', 'encryptedValue',
+            'maskedPreview', 'configuredByAi', 'hasValue', 'createdAt', 'updatedAt'
+          ])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && isValidId(secretId)
+          && isOwner(userId)
+          && isValidSecretEntry(incoming(), secretId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'provider', 'category', 'encryptedValue', 'maskedPreview', 'hasValue', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId) && isValidId(secretId) && isOwner(userId);
+      }
+
+      // ── Cloud Backups ───────────────────────────────────────────────────
+      match /backups/{backupId} {
+        allow get: if isValidId(userId) && isValidId(backupId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(backupId)
+          && isOwner(userId)
+          && isValidCloudBackup(incoming(), backupId)
+          && incoming().keys().hasAll([
+            'id', 'ownerId', 'label', 'projectCount', 'secretCount', 'collectionCount',
+            'checksum', 'snapshot', 'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'id', 'ownerId', 'label', 'projectCount', 'secretCount', 'collectionCount',
+            'checksum', 'snapshot', 'createdAt'
+          ])
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(backupId) && isOwner(userId);
+      }
+    }
+  }
+}

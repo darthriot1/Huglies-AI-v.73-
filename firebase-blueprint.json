@@ -1,0 +1,698 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account, onboarding status, and workspace preferences for Huglies AI Code v.73.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 256
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "role": {
+          "type": "string",
+          "enum": ["builder", "admin"]
+        },
+        "workspaceHandle": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "defaultModel": {
+          "type": "string",
+          "enum": ["jarvis-1.1-flash", "huglies-1.1-nano", "huglies-1.6-elite", "huglies-1.9-max"]
+        },
+        "onboardingComplete": {
+          "type": "boolean"
+        },
+        "cloudBackupEnabled": {
+          "type": "boolean"
+        },
+        "lastBackupLabel": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "photoUrl",
+        "role",
+        "workspaceHandle",
+        "defaultModel",
+        "onboardingComplete",
+        "cloudBackupEnabled",
+        "lastBackupLabel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "A Huglies AI Code application project with generated multi-file source code, active mode, model selection, and required secrets.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "activeMode": {
+          "type": "string",
+          "enum": ["build", "task", "chat", "ask", "plan"]
+        },
+        "selectedModel": {
+          "type": "string",
+          "enum": ["jarvis-1.1-flash", "huglies-1.1-nano", "huglies-1.6-elite", "huglies-1.9-max"]
+        },
+        "entryFile": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "files": {
+          "type": "object",
+          "description": "Map of file paths to file content and language objects."
+        },
+        "requiredSecrets": {
+          "type": "array",
+          "description": "List of secret key names required by this built app (max 20)."
+        },
+        "planMarkdown": {
+          "type": "string",
+          "maxLength": 32000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "active", "archived"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "description",
+        "activeMode",
+        "selectedModel",
+        "entryFile",
+        "files",
+        "requiredSecrets",
+        "planMarkdown",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectMessage": {
+      "title": "ProjectMessage",
+      "description": "Conversation turn inside Build, Task, Chat, Ask, or Plan mode.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["build", "task", "chat", "ask", "plan"]
+        },
+        "modelId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "modelAuthor": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 64000
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "projectId",
+        "role",
+        "mode",
+        "modelId",
+        "modelAuthor",
+        "content",
+        "summary",
+        "createdAt"
+      ]
+    },
+    "ProjectTask": {
+      "title": "ProjectTask",
+      "description": "Actionable engineering task inside Task Mode.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "in_progress", "completed"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "medium", "high"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "projectId",
+        "title",
+        "details",
+        "status",
+        "priority",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppCollection": {
+      "title": "AppCollection",
+      "description": "Real Data collection schema provisioned for a Huglies Built App.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "fieldNames": {
+          "type": "array"
+        },
+        "fieldTypes": {
+          "type": "object"
+        },
+        "configuredByAi": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "projectId",
+        "name",
+        "description",
+        "fieldNames",
+        "fieldTypes",
+        "configuredByAi",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppRecord": {
+      "title": "AppRecord",
+      "description": "Real persisted record inside a Huglies Built App collection.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "collectionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "payload": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "projectId",
+        "collectionId",
+        "payload",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SecretEntry": {
+      "title": "SecretEntry",
+      "description": "Encrypted API key or secret stored in the user's Secrets Storage vault.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "keyName": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[A-Z0-9_]+$"
+        },
+        "provider": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "category": {
+          "type": "string",
+          "enum": ["payments", "ai", "database", "email", "auth", "webhook", "custom"]
+        },
+        "encryptedValue": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "maskedPreview": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "configuredByAi": {
+          "type": "boolean"
+        },
+        "hasValue": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "keyName",
+        "provider",
+        "category",
+        "encryptedValue",
+        "maskedPreview",
+        "configuredByAi",
+        "hasValue",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudBackup": {
+      "title": "CloudBackup",
+      "description": "Point-in-time secure cloud backup snapshot of user settings, projects, and vault metadata.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "projectCount": {
+          "type": "integer"
+        },
+        "secretCount": {
+          "type": "integer"
+        },
+        "collectionCount": {
+          "type": "integer"
+        },
+        "checksum": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "snapshot": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "label",
+        "projectCount",
+        "secretCount",
+        "collectionCount",
+        "checksum",
+        "snapshot",
+        "createdAt"
+      ]
+    },
+    "CreditWallet": {
+      "title": "CreditWallet",
+      "description": "User daily credit allowance (20/day resetting daily), referral bonus balance, and unique referral code.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["credits"]
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dailyLimit": {
+          "type": "integer"
+        },
+        "dailyRemaining": {
+          "type": "integer"
+        },
+        "bonusCredits": {
+          "type": "integer"
+        },
+        "totalSpent": {
+          "type": "integer"
+        },
+        "lastResetDay": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "referralCode": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]{6,16}$"
+        },
+        "referredByCode": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "lastClaimedReferralId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "dailyLimit",
+        "dailyRemaining",
+        "bonusCredits",
+        "totalSpent",
+        "lastResetDay",
+        "referralCode",
+        "referredByCode",
+        "lastClaimedReferralId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReferralCodeLookup": {
+      "title": "ReferralCodeLookup",
+      "description": "Direct lookup mapping from a shareable referral code to the referrer user ID.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]{6,16}$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "ownerId", "ownerName", "createdAt"]
+    },
+    "ReferralRecord": {
+      "title": "ReferralRecord",
+      "description": "Tracks a referred friend spending their 20 starter credits and awards +15 bonus credits to the referrer.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "friendUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "friendName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "referrerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "referralCode": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]{6,16}$"
+        },
+        "friendCreditsSpent": {
+          "type": "integer"
+        },
+        "requiredCredits": {
+          "type": "integer"
+        },
+        "rewardAmount": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "qualified", "claimed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "friendUid",
+        "friendName",
+        "referrerId",
+        "referralCode",
+        "friendCreditsSpent",
+        "requiredCredits",
+        "rewardAmount",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile, settings, and cloud backup status."
+    },
+    "/users/{userId}/wallet/{walletId}": {
+      "schema": { "$ref": "#/entities/CreditWallet" },
+      "description": "Daily credit allowance (20/day), referral bonus balance, and referral code."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "User's Huglies AI Code projects."
+    },
+    "/users/{userId}/projects/{projectId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ProjectMessage" },
+      "description": "Conversation messages for a specific project."
+    },
+    "/users/{userId}/projects/{projectId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/ProjectTask" },
+      "description": "Task Mode items for a specific project."
+    },
+    "/users/{userId}/projects/{projectId}/appCollections/{collectionId}": {
+      "schema": { "$ref": "#/entities/AppCollection" },
+      "description": "Real Data collection definitions for a Huglies Built App."
+    },
+    "/users/{userId}/projects/{projectId}/appCollections/{collectionId}/records/{recordId}": {
+      "schema": { "$ref": "#/entities/AppRecord" },
+      "description": "Real Data records belonging to a Huglies Built App collection."
+    },
+    "/users/{userId}/secrets/{secretId}": {
+      "schema": { "$ref": "#/entities/SecretEntry" },
+      "description": "Encrypted API keys and Stripe/integration secrets."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/CloudBackup" },
+      "description": "Secure cloud backup snapshots for user data and settings."
+    },
+    "/referralCodes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCodeLookup" },
+      "description": "Lookup index from referral code to referrer user ID (get-only, no listing)."
+    },
+    "/referrals/{friendUid}": {
+      "schema": { "$ref": "#/entities/ReferralRecord" },
+      "description": "One-per-friend referral tracking and atomic +15 credit reward ledger."
+    }
+  }
+}

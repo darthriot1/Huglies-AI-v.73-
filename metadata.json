@@ -1,0 +1,6 @@
+{
+  "name": "Huglies AI Code v.73",
+  "description": "Full-stack AI application builder by Huglies Technologies featuring Jarvis 1.1 Flash (by Hipe), the Huglies AI model lineup, Build/Task/Chat/Ask/Plan modes, encrypted Secrets Storage, Real App Data collections, and secure cloud backup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
